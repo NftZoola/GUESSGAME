@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Devine l'Image</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --card-size: 120px;
+      --gap: 14px;
+      --radius: 14px;
+      --front: #1e293b;
+      --front-hover: #334155;
+      --accent: #6366f1;
+      --win: #22c55e;
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --flip-duration: 0.55s;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px 48px;
+      gap: 28px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+    }
+    header h1 {
+      font-size: 1.9rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #818cf8, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    header p {
+      color: var(--muted);
+      margin-top: 4px;
+      font-size: 0.9rem;
+    }
+
+    /* ── Upload panel ── */
+    .upload-panel {
+      background: var(--panel);
+      border: 2px dashed #334155;
+      border-radius: var(--radius);
+      padding: 20px 32px;
+      width: 100%;
+      max-width: 500px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+    .upload-panel:hover, .upload-panel.dragover {
+      border-color: var(--accent);
+      background: #1e2d4a;
+    }
+    .upload-panel input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon {
+      font-size: 2.4rem;
+      line-height: 1;
+    }
+    .upload-panel label {
+      font-size: 0.9rem;
+      color: var(--muted);
+      pointer-events: none;
+      text-align: center;
+    }
+    .upload-panel label span {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    #preview-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    #preview-wrap img {
+      width: 80px;
+      height: 80px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 2px solid var(--accent);
+    }
+    #preview-wrap small {
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    /* ── Controls ── */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #attempts-badge {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    #attempts-badge strong { color: var(--text); }
+
+    button.btn {
+      padding: 8px 22px;
+      border: none;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.15s, background 0.2s;
+    }
+    button.btn:active { transform: scale(0.95); }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #4f52d4; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid #334155;
+    }
+    .btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Grid ── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, var(--card-size));
+      grid-template-rows: repeat(3, var(--card-size));
+      gap: var(--gap);
+    }
+    @media (max-width: 560px) {
+      :root { --card-size: 80px; --gap: 10px; }
+    }
+
+    /* ── Card ── */
+    .card {
+      width: var(--card-size);
+      height: var(--card-size);
+      perspective: 900px;
+      cursor: pointer;
+      outline: none;
+    }
+    .card.locked { pointer-events: none; }
+    .card.disabled { pointer-events: none; opacity: 0.45; cursor: default; }
+
+    .card-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform var(--flip-duration) cubic-bezier(0.45, 0.05, 0.55, 0.95);
+    }
+    .card.flipped .card-inner { transform: rotateY(180deg); }
+
+    .card-face {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Front (hidden side) */
+    .card-front {
+      background: var(--front);
+      border: 2px solid #334155;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .card:hover:not(.locked):not(.disabled) .card-front {
+      background: var(--front-hover);
+      border-color: var(--accent);
+    }
+    .card-front::after {
+      content: '?';
+      font-size: 2rem;
+      font-weight: 800;
+      color: #334155;
+    }
+
+    /* Back (revealed side) */
+    .card-back {
+      transform: rotateY(180deg);
+      background: #0f172a;
+      border: 2px solid #334155;
+    }
+    .card-back img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: calc(var(--radius) - 2px);
+    }
+    .card-back.empty-back {
+      background: #1e293b;
+    }
+    .card-back.empty-back::after {
+      content: '✕';
+      font-size: 1.8rem;
+      color: #ef4444;
+      font-weight: 800;
+    }
+
+    /* Win border glow */
+    .card.found .card-back {
+      border-color: var(--win);
+      box-shadow: 0 0 0 3px #22c55e55, 0 0 24px #22c55e44;
+    }
+
+    /* ── Toast / overlay ── */
+    .toast {
+      position: fixed;
+      bottom: 36px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #22c55e;
+      color: #fff;
+      padding: 14px 28px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 1rem;
+      box-shadow: 0 8px 32px #22c55e55;
+      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 100;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+    .toast.fail {
+      background: #ef4444;
+      box-shadow: 0 8px 32px #ef444455;
+    }
+
+    /* ── Win overlay ── */
+    #win-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn 0.3s ease;
+    }
+    #win-overlay.show { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .win-card {
+      background: var(--panel);
+      border-radius: 20px;
+      padding: 36px 40px;
+      text-align: center;
+      max-width: 340px;
+      width: 90%;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes popIn {
+      from { transform: scale(0.7); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .win-card .trophy { font-size: 3.5rem; }
+    .win-card h2 { font-size: 1.5rem; font-weight: 800; color: var(--win); }
+    .win-card p { color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+    .win-card img {
+      width: 90px;
+      height: 90px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 3px solid var(--win);
+    }
+
+    /* no-image placeholder in win card */
+    #start-hint {
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Devine l'Image</h1>
+    <p>Une image est cachée derrière l'une des 12 cases — sauras-tu la trouver&nbsp;?</p>
+  </header>
+
+  <!-- Upload -->
+  <div class="upload-panel" id="upload-panel">
+    <input type="file" id="file-input" accept="image/*" />
+    <div class="upload-icon">🖼️</div>
+    <label>
+      <span>Clique ou glisse</span> une image ici pour démarrer une partie
+    </label>
+    <div id="preview-wrap">
+      <img id="preview-img" src="" alt="preview" />
+      <small id="preview-name"></small>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div id="attempts-badge">Tentatives&nbsp;: <strong id="attempts-count">0</strong></div>
+    <button class="btn btn-primary" id="start-btn" disabled>▶ Nouvelle partie</button>
+  </div>
+
+  <!-- Grid -->
+  <div class="grid" id="grid" aria-label="Grille de jeu"></div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Win overlay -->
+  <div id="win-overlay" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="win-card">
+      <div class="trophy">🏆</div>
+      <h2 id="win-title">Bravo&nbsp;!</h2>
+      <img id="win-img" src="" alt="Image trouvée" />
+      <p id="win-msg"></p>
+      <button class="btn btn-primary" id="replay-btn">↺ Rejouer</button>
+      <button class="btn btn-ghost" id="change-img-btn">Changer l'image</button>
+    </div>
+  </div>
+
+<script>
+  const TOTAL_CARDS = 12;
+  const FLIP_BACK_DELAY = 900; // ms before flipping wrong card back
+
+  let imageDataURL = null;
+  let secretIndex = -1;
+  let attempts = 0;
+  let isLocked = false;
+  let gameActive = false;
+
+  // DOM refs
+  const fileInput     = document.getElementById('file-input');
+  const uploadPanel   = document.getElementById('upload-panel');
+  const previewWrap   = document.getElementById('preview-wrap');
+  const previewImg    = document.getElementById('preview-img');
+  const previewName   = document.getElementById('preview-name');
+  const startBtn      = document.getElementById('start-btn');
+  const grid          = document.getElementById('grid');
+  const attemptsCount = document.getElementById('attempts-count');
+  const toast         = document.getElementById('toast');
+  const winOverlay    = document.getElementById('win-overlay');
+  const winImg        = document.getElementById('win-img');
+  const winMsg        = document.getElementById('win-msg');
+  const replayBtn     = document.getElementById('replay-btn');
+  const changeImgBtn  = document.getElementById('change-img-btn');
+
+  /* ── Image upload ── */
+  function handleImage(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      imageDataURL = e.target.result;
+      previewImg.src = imageDataURL;
+      previewName.textContent = file.name.length > 28 ? file.name.slice(0, 25) + '…' : file.name;
+      previewWrap.style.display = 'flex';
+      startBtn.disabled = false;
+      // Auto-start if no game running
+      if (!gameActive) startGame();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  fileInput.addEventListener('change', () => handleImage(fileInput.files[0]));
+
+  // Drag & drop
+  uploadPanel.addEventListener('dragover', (e) => { e.preventDefault(); uploadPanel.classList.add('dragover'); });
+  uploadPanel.addEventListener('dragleave', () => uploadPanel.classList.remove('dragover'));
+  uploadPanel.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadPanel.classList.remove('dragover');
+    handleImage(e.dataTransfer.files[0]);
+  });
+
+  startBtn.addEventListener('click', () => { if (imageDataURL) startGame(); });
+  replayBtn.addEventListener('click', () => { winOverlay.classList.remove('show'); startGame(); });
+  changeImgBtn.addEventListener('click', () => {
+    winOverlay.classList.remove('show');
+    gameActive = false;
+    imageDataURL = null;
+    previewWrap.style.display = 'none';
+    previewImg.src = '';
+    startBtn.disabled = true;
+    grid.innerHTML = '';
+    fileInput.value = '';
+    attempts = 0;
+    attemptsCount.textContent = '0';
+  });
+
+  /* ── Game logic ── */
+  function startGame() {
+    if (!imageDataURL) return;
+    attempts = 0;
+    attemptsCount.textContent = '0';
+    isLocked = false;
+    gameActive = true;
+    secretIndex = Math.floor(Math.random() * TOTAL_CARDS);
+    buildGrid();
+  }
+
+  function buildGrid() {
+    grid.innerHTML = '';
+    for (let i = 0; i < TOTAL_CARDS; i++) {
+      const card = createCard(i);
+      grid.appendChild(card);
+    }
+  }
+
+  function createCard(index) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', `Case ${index + 1}`);
+    card.dataset.index = index;
+
+    const inner = document.createElement('div');
+    inner.className = 'card-inner';
+
+    const front = document.createElement('div');
+    front.className = 'card-face card-front';
+
+    const back = document.createElement('div');
+
+    if (index === secretIndex) {
+      back.className = 'card-face card-back';
+      const img = document.createElement('img');
+      img.src = imageDataURL;
+      img.alt = 'Image cachée';
+      back.appendChild(img);
+    } else {
+      back.className = 'card-face card-back empty-back';
+    }
+
+    inner.appendChild(front);
+    inner.appendChild(back);
+    card.appendChild(inner);
+
+    // Click & keyboard
+    card.addEventListener('click', () => flipCard(card, index));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flipCard(card, index); }
+    });
+
+    return card;
+  }
+
+  function flipCard(card, index) {
+    if (isLocked || card.classList.contains('flipped') || card.classList.contains('found') || card.classList.contains('disabled')) return;
+
+    attempts++;
+    attemptsCount.textContent = attempts;
+
+    card.classList.add('flipped', 'locked');
+    isLocked = true;
+
+    if (index === secretIndex) {
+      // WIN
+      card.classList.add('found');
+      disableAll();
+      setTimeout(() => showWin(), 700);
+    } else {
+      // Wrong: flip back after delay
+      showToast('Raté ! Essaie encore…', true);
+      setTimeout(() => {
+        card.classList.remove('flipped', 'locked');
+        card.classList.add('disabled'); // prevent re-clicking same wrong card
+        isLocked = false;
+      }, FLIP_BACK_DELAY);
+    }
+  }
+
+  function disableAll() {
+    document.querySelectorAll('.card').forEach(c => {
+      c.classList.add('locked');
+      c.setAttribute('tabindex', '-1');
+    });
+  }
+
+  function showWin() {
+    winImg.src = imageDataURL;
+    const plural = attempts > 1 ? 'tentatives' : 'tentative';
+    winMsg.textContent = `Tu as trouvé l'image en ${attempts} ${plural}. Bien joué !`;
+    winOverlay.classList.add('show');
+    winOverlay.querySelector('.btn-primary').focus();
+  }
+
+  /* ── Toast ── */
+  let toastTimer = null;
+  function showToast(msg, fail = false) {
+    clearTimeout(toastTimer);
+    toast.textContent = msg;
+    toast.className = 'toast' + (fail ? ' fail' : '') + ' show';
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+  }
+</script>
+</body>
+</html>
